@@ -1,68 +1,75 @@
-# Argumentos da Imagem
-## Versão da Imagem Docker PHP
+# Escolhe a imagem base com PHP 8.2-FPM
 ARG PHP_VERSION=8.2-fpm
 FROM php:${PHP_VERSION}
 
-## Diretório da aplicação
-ARG APP_DIR=/var/www
-## Versão da Lib do Redis para PHP
+# Diretório da aplicação
+ARG APP_DIR=/var/www/html
 ARG REDIS_LIB_VERSION=5.3.7
 
-RUN apt-get update
-RUN apt-get install -y --no-install-recommends \
-    apt-utils
-### apt-utils é um extensão de recursos do gerenciador de pacotes APT
-
-RUN apt-get install -y --no-install-recommends supervisor
-COPY ./docker/supervisord/supervisord.conf /etc/supervisor
-COPY ./docker/supervisord/conf /etc/supervisord.d/
-### Supervisor permite monitorar e controlar vários processos (LINUX)
-### Bastante utilizado para manter processos em Daemon, ou seja, executando em segundo plano
-
-# dependências recomendadas de desenvolvido para ambiente linux
-RUN apt-get update && apt-get install -y \
+# Atualiza pacotes e instala dependências do sistema e PHP
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    apt-utils \
+    supervisor \
+    nginx \
+    unzip \
     zlib1g-dev \
     libzip-dev \
-    unzip \
     libpng-dev \
     libpq-dev \
     libxml2-dev \
     libicu-dev \
-    npm
+    libssl-dev \
+    libjpeg-dev \
+    cron \
+    npm \
+    curl \
+    && apt-get clean && rm -rf /var/lib/apt/lists/*
 
-RUN docker-php-ext-install mysqli pdo pdo_mysql pdo_pgsql pgsql session xml 
-RUN docker-php-ext-install opcache && docker-php-ext-enable opcache;
-RUN docker-php-ext-install -j$(nproc) intl;
+# Instala extensões PHP nativas
+RUN docker-php-ext-install -j$(nproc) \
+    bcmath \
+    fileinfo \
+    gd \
+    iconv \
+    intl \
+    mysqli \
+    opcache \
+    pdo \
+    pdo_mysql \
+    pdo_pgsql \
+    pgsql \
+    pcntl \
+    session \
+    simplexml \
+    xml \
+    zip
 
-RUN docker-php-ext-install bcmath intl && docker-php-ext-enable bcmath intl;
-RUN docker-php-ext-install mysqli pdo pdo_mysql && docker-php-ext-enable pdo_mysql;
-
-# habilita instalação do Redis
+# Instala e habilita Redis e MongoDB via PECL
 RUN pecl install redis-${REDIS_LIB_VERSION} \
-    && docker-php-ext-enable redis 
+    && docker-php-ext-enable redis
 
-# Composer
-RUN curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
+RUN pecl install mongodb \
+    && docker-php-ext-enable mongodb
 
+# Instala Composer
+RUN curl -sS https://getcomposer.org/installer \
+    | php -- --install-dir=/usr/local/bin --filename=composer
 
-RUN docker-php-ext-install zip iconv simplexml pcntl gd fileinfo
+# Define diretório de trabalho
+WORKDIR ${APP_DIR}
 
-#COPY php.ini-production /usr/local/etc/php/php.ini
+# Copia configuração do NGINX e Supervisor
+COPY ./docker/nginx/nginx.conf /etc/nginx/nginx.conf
+COPY ./docker/supervisord/supervisord.conf /etc/supervisor/
+COPY ./docker/supervisord/conf/ /etc/supervisord.d/
+
+# Define configurações do PHP
 RUN cp /usr/local/etc/php/php.ini-production /usr/local/etc/php/php.ini
 
-WORKDIR $APP_DIR
-RUN cd $APP_DIR
+# Permissões da aplicação
+RUN chmod -R 755 ${APP_DIR} \
+    && chown -R www-data:www-data ${APP_DIR}
 
-RUN chmod 755 -R *
-RUN chown -R www-data: *
-
-RUN apt install nginx -y
-
-# carragar configuração padrão do NGINX
-COPY ./docker/nginx/nginx.conf /etc/nginx/nginx.conf
-# se for necessário criar os sites disponíveis já na confecção da imagem, então descomente a linha abaixo
-# COPY ./docker/nginx/sites /etc/nginx/sites-available
-
-RUN apt-get clean && rm -rf /var/lib/apt/lists/*
-
+# Comando padrão: inicia Supervisor
 CMD ["/usr/bin/supervisord", "-c", "/etc/supervisor/supervisord.conf"]
+
