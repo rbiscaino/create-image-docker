@@ -1,5 +1,5 @@
-# Escolhe a imagem base com PHP 8.2-FPM
-ARG PHP_VERSION=8.2-fpm
+# Escolhe a imagem base com PHP 8.4-FPM
+ARG PHP_VERSION=8.4-fpm
 FROM php:${PHP_VERSION}
 
 # Diretório da aplicação
